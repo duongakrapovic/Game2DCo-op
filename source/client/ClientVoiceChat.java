@@ -11,7 +11,6 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketException;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Objects;
@@ -150,7 +149,7 @@ public class ClientVoiceChat implements AutoCloseable {
      */
     public ClientVoiceChat(String host, int port, String token, Consumer<String> statusListener)
             throws IOException {
-        this.serverAddress = resolveHost(host);
+        this.serverAddress = ClientNetwork.resolveServerAddress(host);
         this.serverPort = port;
         this.statusListener = Objects.requireNonNull(statusListener, "statusListener");
         Objects.requireNonNull(token, "token");
@@ -166,14 +165,6 @@ public class ClientVoiceChat implements AutoCloseable {
         startThread(this::captureLoop, "Voice-Capture");
         startThread(this::playbackLoop, "Voice-Playback");
         startThread(this::registrationLoop, "Voice-Register");
-    }
-
-    /*
-     * resolveHost()
-     * Tra InetAddress từ host; DNS không hợp lệ ném UnknownHostException cho caller.
-     */
-    private static InetAddress resolveHost(String host) throws UnknownHostException {
-        return InetAddress.getByName(host);
     }
 
     /*

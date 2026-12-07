@@ -61,7 +61,11 @@ run-client.bat
 
 PowerShell dùng `.\run-server.bat` và `.\run-client.bat`. Online: chạy server trước, mở từng client, chọn Chơi online, nhập IP server, kết nối rồi tạo/vào phòng. Cùng máy dùng `localhost`/`127.0.0.1`; khác máy cùng LAN dùng IP LAN server và cho phép **TCP lẫn UDP 8888** qua firewall. Offline chỉ cần client rồi chọn Chơi offline.
 
+Nếu cùng máy vào phòng chỉ thấy map, không thấy player và báo `VOICE: UDP relay unavailable`, hãy kiểm tra IP Server và thử `127.0.0.1`. Dải `127.*` luôn trỏ về chính máy client, không phải IP LAN/VPN của bạn bè. Client chuẩn hóa địa chỉ IPv4 loopback về `127.0.0.1` cho TCP, gameplay UDP và voice, vì server bind wildcard có thể trả UDP từ `127.0.0.1` dù đích gửi là một địa chỉ `127.*` khác.
+
 Game không bắt buộc ZeroTier. LAN ảo là một cách tạo tuyến khi các máy khác mạng chưa truy cập trực tiếp được server. Chưa có lời mời bạn bè, matchmaking hoặc NAT traversal. Nên dùng cùng bản build cho mọi client và server; chưa có handshake phiên bản toàn phiên.
+
+Chơi với bạn qua ZeroTier: hai máy phải cùng Network ID và đều được authorize. Máy host chạy `run-server.bat`; mọi client nhập **Managed IP của máy host trong mạng ZeroTier chung** vào ô IP Server. Ví dụ host có IP `172.22.2.153` thì nhập chính xác `172.22.2.153` (khác với `127.22.2.153`). Host tạo phòng, bạn bè chọn phòng đó để vào. Nếu host tham gia nhiều mạng ZeroTier, chọn IP thuộc mạng mà bạn bè cũng đã tham gia. Firewall máy host cần cho phép Java nhận **TCP và UDP 8888** trên profile của adapter ZeroTier; vào được lobby bằng TCP chưa xác nhận gameplay UDP đã thông.
 
 Chỉ biên dịch:
 

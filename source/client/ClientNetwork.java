@@ -11,9 +11,11 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -193,6 +195,16 @@ public class ClientNetwork {
         this.listener = listener;
     }
 
+    /** Use the same loopback endpoint for TCP, gameplay UDP and voice UDP. */
+    static InetAddress resolveServerAddress(String host) throws UnknownHostException {
+        InetAddress address = InetAddress.getByName(host);
+        // A wildcard server can reply to 127.x aliases from 127.0.0.1; UDP peer filters reject that mismatch.
+        if (address instanceof Inet4Address && address.isLoopbackAddress()) {
+            return InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+        }
+        return address;
+    }
+
     /*
      * connect()
      * Synchronized ngăn start lặp; đặt running, báo CONNECTING và khởi động NetClient-Loop chạy
@@ -267,7 +279,7 @@ public class ClientNetwork {
                 /*
                  * Timeout này giới hạn mở TCP; không phải timeout riêng cho việc mất UDP gameplay.
                  */
-                connected.connect(new java.net.InetSocketAddress(host, port), 5000);
+                connected.connect(new java.net.InetSocketAddress(resolveServerAddress(host), port), 5000);
                 if (!running) { connected.close(); break; }
                 socket.setTcpNoDelay(true);
                 out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);

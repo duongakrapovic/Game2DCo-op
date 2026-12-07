@@ -140,15 +140,18 @@ public final class LobbySpawnRegressionChecks {
      * clientHandshake()
      * Dùng TCP/UDP mock, giữ WELCOME một lúc để bảo đảm client chưa gửi lệnh sớm. Sau chào kiểm
      * ROOM_LIST/CREATE_ROOM pending, JOINED, REGISTER tức thì và ACK đúng generation; khẳng định TCP ready
-     * khác gameplay UDP ready.
+     * khác gameplay UDP ready. Nhận thêm snapshot player qua socket bind wildcard để kiểm cả loopback alias.
      */
-    private static void clientHandshake() throws Exception {
+    private static void clientHandshake(String host) throws Exception {
         CountDownLatch joined = new CountDownLatch(1), release = new CountDownLatch(1);
+        CountDownLatch received = new CountDownLatch(1);
+        AtomicReference<GameData.WorldSnapshot> snapshot = new AtomicReference<>();
         AtomicReference<Throwable> failure = new AtomicReference<>();
         AtomicReference<ClientNetwork> reference = new AtomicReference<>();
         AtomicBoolean premature = new AtomicBoolean();
-        try (ServerSocket tcp = new ServerSocket(0, 4, InetAddress.getLoopbackAddress());
-                DatagramSocket udp = new DatagramSocket(tcp.getLocalPort(), InetAddress.getLoopbackAddress())) {
+        // Match the real server's wildcard bind: replies to 127.x aliases can come from 127.0.0.1.
+        try (ServerSocket tcp = new ServerSocket(0);
+                DatagramSocket udp = new DatagramSocket(tcp.getLocalPort())) {
             tcp.setSoTimeout(5000); udp.setSoTimeout(5000);
             /*
              * Callback/lambda: Thân mock handshake: chưa WELCOME thì không được có lệnh client; sau đó
@@ -172,6 +175,11 @@ public final class LobbySpawnRegressionChecks {
                     String[] reg = GameProtocol.getGameUdpPayload(packet.getData(), 0, packet.getLength()).split("\\|", -1);
                     byte[] ack = GameProtocol.createGameUdpPacket(Common.UDP_GAME_ACK, "P1|42|" + reg[1]);
                     udp.send(new DatagramPacket(ack, ack.length, packet.getSocketAddress()));
+                    GameData.WorldSnapshot world = new GameData.WorldSnapshot();
+                    world.players.add(new GameData.PlayerState("P1", "Player"));
+                    for (byte[] state : GameProtocol.serializeSnapshotBinary(1, 42, 1, world, null)) {
+                        udp.send(new DatagramPacket(state, state.length, packet.getSocketAddress()));
+                    }
                     release.await(5, TimeUnit.SECONDS);
                 } catch (Throwable error) { failure.set(error); joined.countDown(); }
             }, "Lobby-Handshake-Test");
@@ -180,7 +188,7 @@ public final class LobbySpawnRegressionChecks {
              * Lớp ẩn cung cấp callback hoặc dữ liệu giả cho ngữ cảnh bao quanh; caller/hệ thống gọi các
              * hàm override bên dưới.
              */
-            ClientNetwork client = new ClientNetwork(InetAddress.getLoopbackAddress().getHostAddress(), tcp.getLocalPort(), new ClientNetwork.Listener() {
+            ClientNetwork client = new ClientNetwork(host, tcp.getLocalPort(), new ClientNetwork.Listener() {
                 /*
                  * onMessage()
                  * Listener test nhận WELCOME thì gửi ROOM_LIST và CREATE_ROOM theo thứ tự; nhận JOINED thì
@@ -206,6 +214,10 @@ public final class LobbySpawnRegressionChecks {
                  * Lưu lỗi phiên ngoài kỳ vọng vào failure để handshake test thất bại với nguyên nhân rõ.
                  */
                 public void onSessionLost(String reason) { failure.set(new AssertionError(reason)); }
+                public void onSnapshot(GameData.WorldSnapshot world) {
+                    snapshot.set(world);
+                    received.countDown();
+                }
             });
             reference.set(client); client.connect();
             try {
@@ -214,7 +226,10 @@ public final class LobbySpawnRegressionChecks {
                 while (!client.isGameplayActive() && failure.get() == null && System.nanoTime() < deadline) Thread.sleep(10);
                 if (failure.get() != null) throw new AssertionError("Handshake failed", failure.get());
                 check(!premature.get(), "Readiness waits for WELCOME");
-                check(client.isReady() && client.isGameplayActive(), "TCP and registered UDP ready independently");
+                check(client.isReady() && client.isGameplayActive(), "TCP and registered UDP ready independently: " + host);
+                check(received.await(2, TimeUnit.SECONDS), "Player snapshot received: " + host);
+                check(snapshot.get().players.size() == 1
+                        && "P1".equals(snapshot.get().players.get(0).id), "Local player reaches renderer input: " + host);
             } finally { release.countDown(); client.close(); mock.join(2000); }
         }
     }
@@ -256,7 +271,15 @@ public final class LobbySpawnRegressionChecks {
      * Chạy mapAndSpawns, clientHandshake và actualServerLobby rồi in số điều kiện đạt.
      */
     public static void main(String[] args) throws Exception {
-        mapAndSpawns(); clientHandshake(); actualServerLobby();
+        mapAndSpawns();
+        clientHandshake("127.0.0.1");
+        clientHandshake("127.22.2.153");
+        clientHandshake("localhost");
+        check(ClientNetwork.resolveServerAddress("172.22.2.153").getHostAddress().equals("172.22.2.153"),
+                "LAN/VPN address remains remote");
+        check(ClientNetwork.resolveServerAddress("::1").equals(InetAddress.getByName("::1")),
+                "IPv6 loopback keeps its address family");
+        actualServerLobby();
         System.out.println("PASS: " + checks + " lobby/spawn assertions");
     }
 }

@@ -280,6 +280,7 @@ public class ClientApp extends JFrame implements ClientNetwork.Listener {
 
         topBar.add(new JLabel("<html><font color='white'>IP Server:</font></html>"));
         txtServerIp = new JTextField("localhost", 12);
+        txtServerIp.setToolTipText("Choi voi ban: nhap IP ZeroTier cua may chay server. 127.* chi tro ve may nay.");
         topBar.add(txtServerIp);
 
         JButton btnConnect = new JButton("Kết nối Server");
@@ -291,6 +292,9 @@ public class ClientApp extends JFrame implements ClientNetwork.Listener {
         JPanel header = new JPanel(new BorderLayout(0, 6));
         header.setOpaque(false);
         header.add(topBar, BorderLayout.NORTH);
+        JLabel networkHint = new JLabel("ZeroTier: dung IP cua may chay server trong mang chung. localhost / 127.* chi dung cung may.");
+        networkHint.setForeground(Color.LIGHT_GRAY);
+        header.add(networkHint, BorderLayout.CENTER);
         lobbyStatus.setForeground(Color.WHITE);
         if (initialMapError != null) lobbyStatus.setText(initialMapError);
         header.add(lobbyStatus, BorderLayout.SOUTH);
